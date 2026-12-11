@@ -31,4 +31,3 @@ class ApiDate
         return Carbon::instance($date)->utc()->format('Y-m-d');
     }
 }
-

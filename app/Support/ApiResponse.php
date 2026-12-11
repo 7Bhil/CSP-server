@@ -56,6 +56,7 @@ class ApiResponse
 
     /**
      * @param  array<string, mixed>|null  $details
+
      * @param  array<string, string|array<int, string>>  $headers
      */
     public static function error(
