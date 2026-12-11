@@ -56,9 +56,16 @@ class ApiResponse
 
     /**
      * @param  array<string, mixed>|null  $details
+
+     * @param  array<string, string|array<int, string>>  $headers
      */
-    public static function error(string $code, string $message, ?array $details = null, int $status = 400): JsonResponse
-    {
+    public static function error(
+        string $code,
+        string $message,
+        ?array $details = null,
+        int $status = 400,
+        array $headers = [],
+    ): JsonResponse {
         return response()->json(
             data: [
                 'error' => [
@@ -68,6 +75,7 @@ class ApiResponse
                 ],
             ],
             status: $status,
+            headers: $headers,
             options: JSON_UNESCAPED_UNICODE,
         );
     }

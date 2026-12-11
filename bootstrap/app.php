@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountNotSuspended;
+use App\Http\Middleware\ForcePasswordChange;
 use App\Support\ApiException;
 use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -22,7 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'account.active' => EnsureAccountNotSuspended::class,
+            'force.password.change' => ForcePasswordChange::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
@@ -85,6 +90,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     message: 'Trop de requêtes. Veuillez réessayer plus tard.',
                     details: null,
                     status: 429,
+                    headers: $e->getHeaders(),
                 );
             }
 
