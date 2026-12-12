@@ -17,13 +17,18 @@ class EnsureAccountNotSuspended
     {
         $user = $request->user();
 
-        if ($user !== null && $user->is_suspended && ! $request->routeIs(self::ALLOWED_ROUTES)) {
-            return ApiResponse::error(
-                code: 'ACCOUNT_SUSPENDED',
-                message: 'Votre compte est suspendu.',
-                details: null,
-                status: 403,
-            );
+        if ($user !== null && $user->is_suspended) {
+            // Révocation complète de tous les jetons afin qu'aucune session ne survive à une suspension
+            $user->tokens()->delete();
+
+            if (! $request->routeIs(self::ALLOWED_ROUTES)) {
+                return ApiResponse::error(
+                    code: 'ACCOUNT_SUSPENDED',
+                    message: 'Votre compte est suspendu.',
+                    details: null,
+                    status: 403,
+                );
+            }
         }
 
         return $next($request);
