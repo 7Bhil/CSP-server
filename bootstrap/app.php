@@ -4,7 +4,6 @@ use App\Http\Middleware\EnsureAccountNotSuspended;
 use App\Http\Middleware\ForcePasswordChange;
 use App\Support\ApiException;
 use App\Support\ApiResponse;
-use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;

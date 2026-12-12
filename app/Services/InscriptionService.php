@@ -32,7 +32,7 @@ class InscriptionService
         Classe $classe,
         ?Utilisateur $acteur = null
     ): Inscription {
-        if ($acteur !== null && ! $acteur->hasRole('Administration')) {
+        if ($acteur !== null && ! $acteur->hasPermissionTo('gerer inscriptions')) {
             throw new AuthorizationException("Seule l'administration peut inscrire un élève.");
         }
 
@@ -81,7 +81,7 @@ class InscriptionService
                 ->firstOrFail();
 
             if ($cible->statut === Inscription::STATUT_CLOTUREE && $nouveauStatut !== Inscription::STATUT_CLOTUREE) {
-                throw new DomainException("Une inscription clôturée ne peut plus changer de statut.");
+                throw new DomainException('Une inscription clôturée ne peut plus changer de statut.');
             }
 
             $cible->update([

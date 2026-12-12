@@ -24,7 +24,7 @@ class AffectationService
         float $coefficient,
         ?Utilisateur $acteur = null
     ): MatiereClasse {
-        if ($acteur !== null && ! $acteur->hasRole('Administration')) {
+        if ($acteur !== null && ! $acteur->hasPermissionTo('gerer classes')) {
             throw new AuthorizationException("Seule l'administration peut gérer les coefficients des classes.");
         }
 
@@ -56,7 +56,7 @@ class AffectationService
         Matiere $matiere,
         ?Utilisateur $acteur = null
     ): AffectationEnseignant {
-        if ($acteur !== null && ! $acteur->hasRole('Administration')) {
+        if ($acteur !== null && ! $acteur->hasPermissionTo('gerer enseignants')) {
             throw new AuthorizationException("Seule l'administration peut affecter un enseignant.");
         }
 

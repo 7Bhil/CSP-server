@@ -90,7 +90,7 @@ class AnneeScolaireService
 
     private function autoriserAdministration(?Utilisateur $acteur): void
     {
-        if ($acteur !== null && ! $acteur->hasRole('Administration')) {
+        if ($acteur !== null && ! $acteur->hasPermissionTo('gerer annees scolaires')) {
             throw new AuthorizationException("Action réservée à l'administration.");
         }
     }
