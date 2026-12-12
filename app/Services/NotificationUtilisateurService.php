@@ -24,6 +24,7 @@ class NotificationUtilisateurService
     ): NotificationUtilisateur {
         if ($cleDeduplication !== null) {
             $existante = NotificationUtilisateur::query()
+                ->where('utilisateur_id', $utilisateur->getKey())
                 ->where('cle_deduplication', $cleDeduplication)
                 ->first();
 
@@ -46,6 +47,7 @@ class NotificationUtilisateurService
         } catch (QueryException $exception) {
             if ($cleDeduplication !== null) {
                 $existante = NotificationUtilisateur::query()
+                    ->where('utilisateur_id', $utilisateur->getKey())
                     ->where('cle_deduplication', $cleDeduplication)
                     ->first();
 

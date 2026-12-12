@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAccountNotSuspended;
 use App\Http\Middleware\ForcePasswordChange;
 use App\Support\ApiException;
 use App\Support\ApiResponse;
+use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -45,6 +46,15 @@ return Application::configure(basePath: dirname(__DIR__))
                     message: $e->getMessage(),
                     details: $e->details,
                     status: $e->status,
+                );
+            }
+
+            if ($e instanceof DomainException) {
+                return ApiResponse::error(
+                    code: 'CONFLICT',
+                    message: $e->getMessage() !== '' ? $e->getMessage() : 'Opération métier refusée.',
+                    details: null,
+                    status: 409,
                 );
             }
 

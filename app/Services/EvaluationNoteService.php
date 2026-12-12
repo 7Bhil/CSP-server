@@ -83,14 +83,20 @@ class EvaluationNoteService
         ?string $commentaire = null,
         bool $necessiteVerification = false,
         float $noteMin = self::NOTE_MIN,
-        float $noteMax = self::NOTE_MAX
+        float $noteMax = self::NOTE_MAX,
+        ?Utilisateur $acteur = null
     ): Note {
-        if ($inscription->classe_id !== $evaluation->classe_id) {
-            throw new DomainException("L'inscription ne correspond pas à la classe de l'évaluation.");
+        if ($acteur !== null) {
+            $estProprietaire = $evaluation->enseignant_id === $acteur->getKey();
+            $peutConfirmer = $acteur->hasPermissionTo('confirmer notes');
+
+            if (! $estProprietaire && ! $peutConfirmer) {
+                throw new AuthorizationException("Vous n'êtes pas autorisé à saisir des notes pour cette évaluation.");
+            }
         }
 
-        if ($evaluation->estConfirmee()) {
-            throw new DomainException('Impossible de modifier une note sur une évaluation déjà confirmée.');
+        if ($inscription->classe_id !== $evaluation->classe_id) {
+            throw new DomainException("L'inscription ne correspond pas à la classe de l'évaluation.");
         }
 
         if ($estAbsent) {
@@ -100,9 +106,18 @@ class EvaluationNoteService
         }
 
         return DB::transaction(function () use ($evaluation, $inscription, $valeur, $estAbsent, $commentaire, $necessiteVerification): Note {
+            $cible = Evaluation::query()
+                ->whereKey($evaluation->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($cible->statut !== Evaluation::STATUT_BROUILLON) {
+                throw new DomainException('Impossible de modifier une note sur une évaluation déjà soumise ou confirmée.');
+            }
+
             return Note::query()->updateOrCreate(
                 [
-                    'evaluation_id' => $evaluation->getKey(),
+                    'evaluation_id' => $cible->getKey(),
                     'inscription_id' => $inscription->getKey(),
                 ],
                 [
@@ -177,6 +192,10 @@ class EvaluationNoteService
 
         return DB::transaction(function () use ($evaluation): Evaluation {
             $cible = Evaluation::query()->whereKey($evaluation->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! in_array($cible->statut, [Evaluation::STATUT_SOUMISE, Evaluation::STATUT_CONFIRMEE], true)) {
+                throw new DomainException('Seule une évaluation soumise ou confirmée peut être rouverte.');
+            }
 
             $cible->update([
                 'statut' => Evaluation::STATUT_BROUILLON,
