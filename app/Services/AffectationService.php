@@ -8,17 +8,30 @@ use App\Models\Matiere;
 use App\Models\MatiereClasse;
 use App\Models\Utilisateur;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 class AffectationService
 {
+    public const COEFFICIENT_MAX = 100.00;
+
     /**
-     * Associe une matière à une classe avec un coefficient strictement positif.
+     * Associe une matière à une classe avec un coefficient strictement positif et borné.
      */
-    public function associerMatiereAClasse(Classe $classe, Matiere $matiere, float $coefficient): MatiereClasse
-    {
-        if ($coefficient <= 0) {
-            throw new DomainException('Le coefficient de la matière doit être strictement positif.');
+    public function associerMatiereAClasse(
+        Classe $classe,
+        Matiere $matiere,
+        float $coefficient,
+        ?Utilisateur $acteur = null
+    ): MatiereClasse {
+        if ($acteur !== null && ! $acteur->hasRole('Administration')) {
+            throw new AuthorizationException("Seule l'administration peut gérer les coefficients des classes.");
+        }
+
+        if ($coefficient <= 0 || $coefficient > self::COEFFICIENT_MAX) {
+            throw new DomainException(
+                'Le coefficient de la matière doit être strictement positif et inférieur ou égal à '.self::COEFFICIENT_MAX.'.'
+            );
         }
 
         return DB::transaction(function () use ($classe, $matiere, $coefficient): MatiereClasse {
@@ -37,8 +50,16 @@ class AffectationService
     /**
      * Affecte un enseignant à une classe et une matière après vérification du rôle Spatie et de l'association classe-matière.
      */
-    public function affecterEnseignant(Utilisateur $enseignant, Classe $classe, Matiere $matiere): AffectationEnseignant
-    {
+    public function affecterEnseignant(
+        Utilisateur $enseignant,
+        Classe $classe,
+        Matiere $matiere,
+        ?Utilisateur $acteur = null
+    ): AffectationEnseignant {
+        if ($acteur !== null && ! $acteur->hasRole('Administration')) {
+            throw new AuthorizationException("Seule l'administration peut affecter un enseignant.");
+        }
+
         if (! $enseignant->hasRole('Enseignant')) {
             throw new DomainException("L'utilisateur doit posséder le rôle Enseignant.");
         }
