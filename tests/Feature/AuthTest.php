@@ -69,34 +69,37 @@ class AuthTest extends TestCase
 
     public function test_anti_enumeration_returns_strictly_identical_401_body(): void
     {
+        $validCredential = 'valid-credential-fixture';
+        $wrongCredential = 'wrong-credential-fixture';
+
         User::factory()->create([
             'login' => 'active@example.com',
-            'password' => 'CorrectPass123!',
+            'password' => $validCredential,
         ]);
 
         User::factory()->suspended()->create([
             'login' => 'suspended@example.com',
-            'password' => 'CorrectPass123!',
+            'password' => $validCredential,
         ]);
 
         $nonExistent = $this->postJson('/api/v1/auth/login', [
             'login' => 'unknown@example.com',
-            'password' => 'AnyPass123!',
+            'password' => $wrongCredential,
         ]);
 
         $wrongPassword = $this->postJson('/api/v1/auth/login', [
             'login' => 'active@example.com',
-            'password' => 'WrongPass123!',
+            'password' => $wrongCredential,
         ]);
 
         $suspendedWrongPassword = $this->postJson('/api/v1/auth/login', [
             'login' => 'suspended@example.com',
-            'password' => 'WrongPass123!',
+            'password' => $wrongCredential,
         ]);
 
         $invalidFormat = $this->postJson('/api/v1/auth/login', [
             'login' => 'not-a-valid-phone-or-email',
-            'password' => 'AnyPass123!',
+            'password' => $wrongCredential,
         ]);
 
         foreach ([$nonExistent, $wrongPassword, $suspendedWrongPassword, $invalidFormat] as $response) {

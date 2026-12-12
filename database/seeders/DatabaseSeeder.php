@@ -12,6 +12,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(DevAuthSeeder::class);
+        if (app()->environment('local', 'testing')) {
+            $this->call(DevAuthSeeder::class);
+        }
     }
 }
