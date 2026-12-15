@@ -2,56 +2,85 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use App\Models\Utilisateur;
 use Illuminate\Database\Seeder;
 
 class DevAuthSeeder extends Seeder
 {
     /**
-     * Crée des utilisateurs de test pour vérifier les cas d'authentification dans Insomnia.
+     * Crée des utilisateurs de test pour vérifier les cas d'authentification.
      */
     public function run(): void
     {
+        $this->call(RolesEtPermissionsSeeder::class);
+
         $accounts = [
             [
-                'login' => 'test@example.com',
-                'name' => 'Utilisateur Test',
-                'email' => 'test@example.com',
-                'password' => 'Password123!',
-                'must_change_password' => false,
-                'is_suspended' => false,
+                'identifiant_connexion' => 'kouassi',
+                'prenom' => 'Samuel',
+                'nom' => 'KOUASSI',
+                'email' => 'admin@csp.bj',
+                'telephone' => '+22901000001',
+                'mot_de_passe' => 'Password123!',
+                'doit_changer_mot_de_passe' => false,
+                'statut' => Utilisateur::STATUT_ACTIF,
+                'role' => 'Administrateur',
             ],
             [
-                'login' => '+2290197000000',
-                'name' => 'Utilisateur Téléphone',
+                'identifiant_connexion' => 'hounsou',
+                'prenom' => 'Clarisse',
+                'nom' => 'HOUNSOU',
+                'email' => 'enseignant@csp.bj',
+                'telephone' => '+22901000002',
+                'mot_de_passe' => 'Password123!',
+                'doit_changer_mot_de_passe' => false,
+                'statut' => Utilisateur::STATUT_ACTIF,
+                'role' => 'Enseignant',
+            ],
+            [
+                'identifiant_connexion' => 'sossou',
+                'prenom' => 'Marthe',
+                'nom' => 'SOSSOU',
+                'email' => 'parent@csp.bj',
+                'telephone' => '+22901000005',
+                'mot_de_passe' => 'Password123!',
+                'doit_changer_mot_de_passe' => false,
+                'statut' => Utilisateur::STATUT_ACTIF,
+                'role' => 'Parent',
+            ],
+            [
+                'identifiant_connexion' => '+22901000006',
+                'prenom' => 'Pascal',
+                'nom' => 'DOSSOU',
                 'email' => null,
-                'password' => 'Password123!',
-                'must_change_password' => false,
-                'is_suspended' => false,
+                'telephone' => '+22901000006',
+                'mot_de_passe' => 'Password123!',
+                'doit_changer_mot_de_passe' => true,
+                'statut' => Utilisateur::STATUT_ACTIF,
+                'role' => 'Parent',
             ],
             [
-                'login' => 'firstlogin@example.com',
-                'name' => 'Première Connexion',
-                'email' => 'firstlogin@example.com',
-                'password' => 'Password123!',
-                'must_change_password' => true,
-                'is_suspended' => false,
-            ],
-            [
-                'login' => 'suspended@example.com',
-                'name' => 'Compte Suspendu',
+                'identifiant_connexion' => 'suspended@example.com',
+                'prenom' => 'Compte',
+                'nom' => 'Suspendu',
                 'email' => 'suspended@example.com',
-                'password' => 'Password123!',
-                'must_change_password' => false,
-                'is_suspended' => true,
+                'telephone' => null,
+                'mot_de_passe' => 'Password123!',
+                'doit_changer_mot_de_passe' => false,
+                'statut' => Utilisateur::STATUT_SUSPENDU,
+                'role' => 'Parent',
             ],
         ];
 
         foreach ($accounts as $account) {
-            User::updateOrCreate(
-                ['login' => $account['login']],
+            $role = $account['role'];
+            unset($account['role']);
+
+            $user = Utilisateur::updateOrCreate(
+                ['identifiant_connexion' => $account['identifiant_connexion']],
                 $account,
             );
+            $user->syncRoles([$role]);
         }
     }
 }

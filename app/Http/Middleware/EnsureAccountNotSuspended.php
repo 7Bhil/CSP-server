@@ -17,7 +17,7 @@ class EnsureAccountNotSuspended
     {
         $user = $request->user();
 
-        if ($user !== null && $user->is_suspended) {
+        if ($user !== null && $user->estSuspendu()) {
             // Révocation complète de tous les jetons afin qu'aucune session ne survive à une suspension
             $user->tokens()->delete();
 

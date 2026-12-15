@@ -29,7 +29,7 @@ class ChangePasswordRequest extends FormRequest
                 'string',
                 function (string $attribute, mixed $value, \Closure $fail): void {
                     $user = $this->user();
-                    if ($user === null || ! is_string($value) || ! Hash::check($value, (string) $user->password)) {
+                    if ($user === null || ! is_string($value) || ! Hash::check($value, (string) $user->getAuthPassword())) {
                         $fail('Le mot de passe actuel est incorrect.');
                     }
                 },
@@ -39,6 +39,11 @@ class ChangePasswordRequest extends FormRequest
                 'string',
                 'different:current_password',
                 Password::min(8)->uncompromised(),
+            ],
+            'new_password_confirmation' => [
+                'sometimes',
+                'string',
+                'same:new_password',
             ],
         ];
     }

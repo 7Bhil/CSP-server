@@ -2,15 +2,15 @@
 
 namespace App\Actions\Auth;
 
-use App\Models\User;
+use App\Models\Utilisateur;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class ChangeOwnPassword
 {
-    public function execute(User $user, string $newPassword): void
+    public function execute(Utilisateur $user, string $newPassword): void
     {
-        $user->password = $newPassword;
-        $user->must_change_password = false;
+        $user->mot_de_passe = $newPassword;
+        $user->doit_changer_mot_de_passe = false;
         $user->save();
 
         $currentToken = $user->currentAccessToken();

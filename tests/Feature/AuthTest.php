@@ -3,8 +3,9 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\ForcePasswordChange;
-use App\Models\User;
+use App\Models\Utilisateur;
 use App\Support\ApiResponse;
+use Database\Seeders\RolesEtPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -18,18 +19,23 @@ class AuthTest extends TestCase
     {
         parent::setUp();
 
+        $this->seed(RolesEtPermissionsSeeder::class);
+
         Route::middleware(['auth:sanctum', 'account.active', 'force.password.change'])
             ->get('/api/v1/_test/protected', fn () => ApiResponse::success(['ok' => true]));
     }
 
     public function test_login_with_email_normalizes_and_returns_token_and_user_resource(): void
     {
-        $user = User::factory()->create([
-            'login' => 'jean@example.com',
+        $user = Utilisateur::factory()->create([
+            'prenom' => 'Jean',
+            'nom' => 'Dupont',
+            'identifiant_connexion' => 'jean@example.com',
             'email' => 'jean@example.com',
-            'password' => 'SecretPass123!',
-            'must_change_password' => true,
+            'mot_de_passe' => 'SecretPass123!',
+            'doit_changer_mot_de_passe' => true,
         ]);
+        $user->assignRole('Enseignant');
 
         $response = $this->postJson('/api/v1/auth/login', [
             'login' => '  Jean@Example.COM ',
@@ -39,20 +45,46 @@ class AuthTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.token_type', 'Bearer')
             ->assertJsonPath('data.user.id', $user->id)
+            ->assertJsonPath('data.user.first_name', 'Jean')
+            ->assertJsonPath('data.user.last_name', 'Dupont')
             ->assertJsonPath('data.user.login', 'jean@example.com')
+            ->assertJsonPath('data.user.role', 'teacher')
+            ->assertJsonPath('data.user.status', 'active')
             ->assertJsonPath('data.user.must_change_password', true)
             ->assertJsonMissingPath('data.user.password')
+            ->assertJsonMissingPath('data.user.mot_de_passe')
             ->assertJsonMissingPath('data.user.remember_token');
 
         $this->assertNotEmpty($response->json('data.token'));
     }
 
+    public function test_login_with_last_name_resolves_unique_user(): void
+    {
+        $user = Utilisateur::factory()->create([
+            'prenom' => 'Marthe',
+            'nom' => 'SOSSOU',
+            'identifiant_connexion' => '+22901000005',
+            'telephone' => '+22901000005',
+            'mot_de_passe' => 'SecretPass123!',
+        ]);
+        $user->assignRole('Parent');
+
+        $this->postJson('/api/v1/auth/login', [
+            'login' => 'SOSSOU',
+            'password' => 'SecretPass123!',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.user.id', $user->id)
+            ->assertJsonPath('data.user.role', 'parent');
+    }
+
     public function test_login_with_equivalent_benin_phone_formats_resolves_same_user(): void
     {
-        $user = User::factory()->create([
-            'login' => '+2290197000000',
+        $user = Utilisateur::factory()->create([
+            'identifiant_connexion' => '+2290197000000',
+            'telephone' => '+2290197000000',
             'email' => null,
-            'password' => 'SecretPass123!',
+            'mot_de_passe' => 'SecretPass123!',
         ]);
 
         foreach (['01 97 00 00 00', '97 00 00 00', '002290197000000', '+229 01-97-00-00-00'] as $index => $variant) {
@@ -72,14 +104,14 @@ class AuthTest extends TestCase
         $validCredential = 'valid-credential-fixture';
         $wrongCredential = 'wrong-credential-fixture';
 
-        User::factory()->create([
-            'login' => 'active@example.com',
-            'password' => $validCredential,
+        Utilisateur::factory()->create([
+            'identifiant_connexion' => 'active@example.com',
+            'mot_de_passe' => $validCredential,
         ]);
 
-        User::factory()->suspended()->create([
-            'login' => 'suspended@example.com',
-            'password' => $validCredential,
+        Utilisateur::factory()->suspended()->create([
+            'identifiant_connexion' => 'suspended@example.com',
+            'mot_de_passe' => $validCredential,
         ]);
 
         $nonExistent = $this->postJson('/api/v1/auth/login', [
@@ -119,9 +151,9 @@ class AuthTest extends TestCase
 
     public function test_suspended_account_with_valid_password_returns_403_account_suspended(): void
     {
-        User::factory()->suspended()->create([
-            'login' => 'suspended@example.com',
-            'password' => 'CorrectPass123!',
+        Utilisateur::factory()->suspended()->create([
+            'identifiant_connexion' => 'suspended@example.com',
+            'mot_de_passe' => 'CorrectPass123!',
         ]);
 
         $response = $this->postJson('/api/v1/auth/login', [
@@ -187,9 +219,9 @@ class AuthTest extends TestCase
 
     public function test_multiple_logins_issue_parallel_valid_tokens(): void
     {
-        User::factory()->create([
-            'login' => 'multi@example.com',
-            'password' => 'SecretPass123!',
+        Utilisateur::factory()->create([
+            'identifiant_connexion' => 'multi@example.com',
+            'mot_de_passe' => 'SecretPass123!',
         ]);
 
         $token1 = $this->postJson('/api/v1/auth/login', [
@@ -210,7 +242,7 @@ class AuthTest extends TestCase
 
     public function test_must_change_password_blocks_protected_routes_except_me_logout_and_change_password(): void
     {
-        $user = User::factory()->mustChangePassword()->create();
+        $user = Utilisateur::factory()->mustChangePassword()->create();
         $token = $user->createToken('api')->plainTextToken;
 
         $this->withToken($token)
@@ -235,10 +267,10 @@ class AuthTest extends TestCase
 
     public function test_suspended_user_with_existing_token_is_blocked_everywhere_except_logout(): void
     {
-        $user = User::factory()->create();
+        $user = Utilisateur::factory()->create();
         $token = $user->createToken('api')->plainTextToken;
 
-        $user->update(['is_suspended' => true]);
+        $user->update(['statut' => Utilisateur::STATUT_SUSPENDU]);
 
         $this->withToken($token)
             ->getJson('/api/v1/auth/me')
@@ -272,7 +304,7 @@ class AuthTest extends TestCase
     {
         Http::fake(['api.pwnedpasswords.com/*' => Http::response('', 200)]);
 
-        $user = User::factory()->create(['password' => 'OldPassword123!']);
+        $user = Utilisateur::factory()->create(['mot_de_passe' => 'OldPassword123!']);
         $token = $user->createToken('api')->plainTextToken;
 
         $this->withToken($token)
@@ -305,7 +337,7 @@ class AuthTest extends TestCase
             "api.pwnedpasswords.com/range/{$prefix}" => Http::response("{$suffix}:42\r\n", 200),
         ]);
 
-        $user = User::factory()->create(['password' => 'OldPassword123!']);
+        $user = Utilisateur::factory()->create(['mot_de_passe' => 'OldPassword123!']);
         $token = $user->createToken('api')->plainTextToken;
 
         $this->withToken($token)
@@ -324,7 +356,7 @@ class AuthTest extends TestCase
             'api.pwnedpasswords.com/*' => Http::response('Service Unavailable', 500),
         ]);
 
-        $user = User::factory()->mustChangePassword()->create(['password' => 'OldPassword123!']);
+        $user = Utilisateur::factory()->mustChangePassword()->create(['mot_de_passe' => 'OldPassword123!']);
         $token = $user->createToken('api')->plainTextToken;
 
         $this->withToken($token)
@@ -339,14 +371,14 @@ class AuthTest extends TestCase
                 ],
             ]);
 
-        $this->assertFalse($user->fresh()->must_change_password);
+        $this->assertFalse($user->fresh()->doit_changer_mot_de_passe);
     }
 
     public function test_change_password_keeps_current_token_and_revokes_other_tokens(): void
     {
         Http::fake(['api.pwnedpasswords.com/*' => Http::response('', 200)]);
 
-        $user = User::factory()->mustChangePassword()->create(['password' => 'OldPassword123!']);
+        $user = Utilisateur::factory()->mustChangePassword()->create(['mot_de_passe' => 'OldPassword123!']);
         $currentToken = $user->createToken('api')->plainTextToken;
         $otherToken = $user->createToken('api')->plainTextToken;
 
@@ -362,7 +394,7 @@ class AuthTest extends TestCase
                 ],
             ]);
 
-        $this->assertFalse($user->fresh()->must_change_password);
+        $this->assertFalse($user->fresh()->doit_changer_mot_de_passe);
 
         // Current token stays valid
         $this->withToken($currentToken)->getJson('/api/v1/auth/me')->assertStatus(200);
@@ -376,7 +408,7 @@ class AuthTest extends TestCase
 
     public function test_change_password_rate_limiter_blocks_6th_attempt_with_retry_after(): void
     {
-        $user = User::factory()->create(['password' => 'OldPassword123!']);
+        $user = Utilisateur::factory()->create(['mot_de_passe' => 'OldPassword123!']);
         $token = $user->createToken('api')->plainTextToken;
 
         for ($i = 0; $i < 5; $i++) {
@@ -400,7 +432,7 @@ class AuthTest extends TestCase
 
     public function test_logout_revokes_only_current_token(): void
     {
-        $user = User::factory()->create();
+        $user = Utilisateur::factory()->create();
         $token1 = $user->createToken('api')->plainTextToken;
         $token2 = $user->createToken('api')->plainTextToken;
 
@@ -421,7 +453,7 @@ class AuthTest extends TestCase
 
     public function test_logout_all_revokes_all_tokens(): void
     {
-        $user = User::factory()->create();
+        $user = Utilisateur::factory()->create();
         $token1 = $user->createToken('api')->plainTextToken;
         $token2 = $user->createToken('api')->plainTextToken;
 
@@ -443,7 +475,7 @@ class AuthTest extends TestCase
 
     public function test_expired_token_returns_401_unauthenticated(): void
     {
-        $user = User::factory()->create();
+        $user = Utilisateur::factory()->create();
         $tokenResult = $user->createToken('api', ['*'], now()->subMinute());
 
         $this->withToken($tokenResult->plainTextToken)

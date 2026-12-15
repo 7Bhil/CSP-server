@@ -22,7 +22,7 @@ class ForcePasswordChange
     {
         $user = $request->user();
 
-        if ($user !== null && $user->must_change_password && ! $request->routeIs(self::ALLOWED_ROUTES)) {
+        if ($user !== null && $user->doit_changer_mot_de_passe && ! $request->routeIs(self::ALLOWED_ROUTES)) {
             return $this->forbiddenResponse();
         }
 

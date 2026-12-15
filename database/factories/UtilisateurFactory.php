@@ -33,4 +33,18 @@ class UtilisateurFactory extends Factory
             'remember_token' => Str::random(10),
         ];
     }
+
+    public function suspended(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'statut' => Utilisateur::STATUT_SUSPENDU,
+        ]);
+    }
+
+    public function mustChangePassword(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'doit_changer_mot_de_passe' => true,
+        ]);
+    }
 }

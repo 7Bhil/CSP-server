@@ -154,4 +154,55 @@ class Utilisateur extends Authenticatable
     {
         return $this->statut === self::STATUT_ACTIF;
     }
+
+    public function estSuspendu(): bool
+    {
+        return $this->statut === self::STATUT_SUSPENDU;
+    }
+
+    public function nomComplet(): string
+    {
+        return trim($this->prenom.' '.$this->nom);
+    }
+
+    /**
+     * Retourne le rôle normalisé exposé par l'API (admin | teacher | parent).
+     */
+    public function apiRole(): string
+    {
+        if ($this->hasAnyRole(['Administrateur', 'Responsable pédagogique'])) {
+            return 'admin';
+        }
+
+        if ($this->hasRole('Enseignant')) {
+            return 'teacher';
+        }
+
+        if ($this->hasRole('Parent')) {
+            return 'parent';
+        }
+
+        return 'parent';
+    }
+
+    /**
+     * Retourne le statut normalisé exposé par l'API (active | suspended).
+     */
+    public function apiStatus(): string
+    {
+        return $this->statut === self::STATUT_ACTIF ? 'active' : 'suspended';
+    }
+
+    /**
+     * Convertit un rôle API (admin | teacher | parent) vers son nom de rôle Spatie.
+     */
+    public static function spatieRoleFromApi(string $apiRole): string
+    {
+        return match ($apiRole) {
+            'admin' => 'Administrateur',
+            'teacher' => 'Enseignant',
+            'parent' => 'Parent',
+            default => throw new \DomainException("Rôle « {$apiRole} » invalide."),
+        };
+    }
 }

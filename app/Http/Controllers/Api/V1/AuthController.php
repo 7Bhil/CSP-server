@@ -7,7 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Resources\UserResource;
-use App\Models\User;
+use App\Models\Utilisateur;
 use App\Support\ApiException;
 use App\Support\ApiResponse;
 use App\Support\LoginNormalizer;
@@ -26,10 +26,11 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request, LoginNormalizer $normalizer): JsonResponse
     {
-        $login = $normalizer->normalize($request->string('login')->toString());
+        $rawLogin = $request->string('login')->toString();
+        $login = $normalizer->normalize($rawLogin);
         $password = $request->string('password')->toString();
 
-        $user = User::where('login', $login)->first();
+        $user = $this->resolveUserByLogin($login, $normalizer);
 
         if ($user === null) {
             Hash::check($password, self::DUMMY_HASH);
@@ -41,7 +42,7 @@ class AuthController extends Controller
             );
         }
 
-        if (! Hash::check($password, $user->password)) {
+        if (! Hash::check($password, (string) $user->mot_de_passe)) {
             throw new ApiException(
                 errorCode: 'INVALID_CREDENTIALS',
                 message: 'Identifiants invalides.',
@@ -49,7 +50,7 @@ class AuthController extends Controller
             );
         }
 
-        if ($user->is_suspended) {
+        if ($user->estSuspendu()) {
             throw new ApiException(
                 errorCode: 'ACCOUNT_SUSPENDED',
                 message: 'Votre compte est suspendu.',
@@ -57,13 +58,55 @@ class AuthController extends Controller
             );
         }
 
-        $token = $user->createToken(self::TOKEN_NAME)->plainTextToken;
+        $tokenName = trim($request->string('device_name')->toString()) ?: self::TOKEN_NAME;
+        $token = $user->createToken(mb_substr($tokenName, 0, 60))->plainTextToken;
 
         return ApiResponse::success([
             'token' => $token,
             'token_type' => 'Bearer',
             'user' => new UserResource($user),
         ]);
+    }
+
+    private function resolveUserByLogin(string $normalizedLogin, LoginNormalizer $normalizer): ?Utilisateur
+    {
+        if ($normalizedLogin === '') {
+            return null;
+        }
+
+        $byIdentifier = Utilisateur::query()
+            ->where('identifiant_connexion', $normalizedLogin)
+            ->first();
+
+        if ($byIdentifier !== null) {
+            return $byIdentifier;
+        }
+
+        if (str_contains($normalizedLogin, '@')) {
+            return Utilisateur::query()
+                ->whereRaw('LOWER(email) = ?', [$normalizedLogin])
+                ->first();
+        }
+
+        if (str_starts_with($normalizedLogin, '+229')) {
+            $candidates = Utilisateur::query()
+                ->whereNotNull('telephone')
+                ->get(['id', 'telephone']);
+
+            $match = $candidates->first(
+                fn (Utilisateur $u): bool => $normalizer->normalize((string) $u->telephone) === $normalizedLogin,
+            );
+
+            return $match !== null ? Utilisateur::query()->find($match->id) : null;
+        }
+
+        // Recherche par nom de famille (insensible à la casse) uniquement si non ambiguë
+        $byLastName = Utilisateur::query()
+            ->whereRaw('LOWER(nom) = ?', [$normalizedLogin])
+            ->limit(2)
+            ->get();
+
+        return $byLastName->count() === 1 ? $byLastName->first() : null;
     }
 
     public function logout(Request $request): JsonResponse

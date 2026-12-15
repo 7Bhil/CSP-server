@@ -5,12 +5,10 @@ namespace Tests\Feature;
 use App\Models\AnneeScolaire;
 use App\Models\Classe;
 use App\Models\Eleve;
-use App\Models\Evaluation;
 use App\Models\Inscription;
 use App\Models\Matiere;
 use App\Models\Niveau;
 use App\Models\Periode;
-use App\Models\User;
 use App\Models\Utilisateur;
 use App\Services\AffectationService;
 use App\Services\EvaluationNoteService;
@@ -34,13 +32,13 @@ class PrCorrectionsSecurityTest extends TestCase
 
     public function test_suspension_revoque_tous_les_jetons_du_compte(): void
     {
-        $user = User::factory()->create(['is_suspended' => false]);
+        $user = Utilisateur::factory()->create(['statut' => Utilisateur::STATUT_ACTIF]);
         $token1 = $user->createToken('device-1')->plainTextToken;
         $user->createToken('device-2');
 
         $this->assertSame(2, $user->tokens()->count());
 
-        $user->update(['is_suspended' => true]);
+        $user->update(['statut' => Utilisateur::STATUT_SUSPENDU]);
 
         $this->withToken($token1)
             ->getJson('/api/v1/auth/me')
