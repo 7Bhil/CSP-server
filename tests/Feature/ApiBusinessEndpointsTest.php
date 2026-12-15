@@ -501,4 +501,85 @@ class ApiBusinessEndpointsTest extends TestCase
             ->assertJsonPath('data.created_enrollments', 1)
             ->assertJsonPath('data.summary.promoted', 1);
     }
+
+    public function test_bulletin_class_stats_rank_ties_and_admin_classroom_bulletins_endpoint(): void
+    {
+        $n3 = Niveau::query()->create(['code' => '3E', 'nom' => '3ème', 'ordre' => 4]);
+        $yearRes = $this->asToken($this->adminToken)->postJson('/api/v1/academic-years', [
+            'label' => '2026-2027',
+            'starts_on' => '2026-09-14',
+            'ends_on' => '2027-06-30',
+        ]);
+        $yearId = $yearRes->json('data.id');
+        $periodId = $yearRes->json('data.periods.0.id');
+        $this->asToken($this->adminToken)->postJson("/api/v1/academic-years/{$yearId}/activate");
+        $this->asToken($this->adminToken)->patchJson("/api/v1/periods/{$periodId}", ['status' => 'open']);
+
+        $mathId = $this->asToken($this->adminToken)->postJson('/api/v1/subjects', ['name' => 'Mathématiques', 'code' => 'MATH'])->json('data.id');
+        $classId = $this->asToken($this->adminToken)->postJson('/api/v1/classrooms', [
+            'academic_year_id' => $yearId,
+            'level_id' => $n3->id,
+            'name' => '3ème A',
+        ])->json('data.id');
+        $this->asToken($this->adminToken)->putJson("/api/v1/classrooms/{$classId}/subjects", [
+            'subjects' => [['subject_id' => $mathId, 'coefficient' => 4]],
+        ]);
+        $this->asToken($this->adminToken)->postJson('/api/v1/teaching-assignments', [
+            'teacher_id' => $this->teacher->id,
+            'classroom_id' => $classId,
+            'subject_id' => $mathId,
+        ]);
+
+        // 3 students: 18 (rank 1), 14 (rank 2), 14 (rank 2)
+        $s1 = $this->asToken($this->adminToken)->postJson('/api/v1/students', [
+            'first_name' => 'Alice', 'last_name' => 'A', 'birth_date' => '2012-01-01', 'sex' => 'F', 'classroom_id' => $classId,
+        ])->json('data');
+        $s2 = $this->asToken($this->adminToken)->postJson('/api/v1/students', [
+            'first_name' => 'Bob', 'last_name' => 'B', 'birth_date' => '2012-02-02', 'sex' => 'M', 'classroom_id' => $classId,
+        ])->json('data');
+        $s3 = $this->asToken($this->adminToken)->postJson('/api/v1/students', [
+            'first_name' => 'Carole', 'last_name' => 'C', 'birth_date' => '2012-03-03', 'sex' => 'F', 'classroom_id' => $classId,
+        ])->json('data');
+
+        $this->asToken($this->adminToken)->putJson("/api/v1/students/{$s2['id']}/guardians", [
+            'guardians' => [['user_id' => $this->parent->id, 'relationship' => 'mother']],
+        ]);
+
+        $evalId = $this->asToken($this->teacherToken)->postJson('/api/v1/assessments', [
+            'classroom_id' => $classId, 'subject_id' => $mathId, 'period_id' => $periodId,
+            'type' => 'devoir', 'title' => 'DS 1', 'date' => '2026-10-10',
+        ])->json('data.id');
+
+        $this->asToken($this->teacherToken)->putJson("/api/v1/assessments/{$evalId}/grades", [
+            'version' => 1,
+            'grades' => [
+                ['enrollment_id' => $s1['current_enrollment']['id'], 'value' => 18, 'is_absent' => false],
+                ['enrollment_id' => $s2['current_enrollment']['id'], 'value' => 14, 'is_absent' => false],
+                ['enrollment_id' => $s3['current_enrollment']['id'], 'value' => 14, 'is_absent' => false],
+            ],
+        ]);
+        $this->asToken($this->teacherToken)->postJson("/api/v1/assessments/{$evalId}/submit", ['version' => 2]);
+        $this->asToken($this->adminToken)->postJson("/api/v1/assessments/{$evalId}/confirm", ['version' => 2]);
+
+        // Parent sees rank 2/3 and exact class min/max/avg
+        $this->asToken($this->parentToken)->getJson("/api/v1/children/{$s2['id']}/grades?period_id={$periodId}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.class_stats.rank', 2)
+            ->assertJsonPath('data.class_stats.total_students', 3)
+            ->assertJsonPath('data.class_stats.highest_average', 18)
+            ->assertJsonPath('data.class_stats.lowest_average', 14)
+            ->assertJsonPath('data.class_stats.class_average', 15.33);
+
+        // Parent cannot access admin batch bulletins endpoint
+        $this->asToken($this->parentToken)->getJson("/api/v1/classrooms/{$classId}/bulletins?period_id={$periodId}")
+            ->assertStatus(403);
+
+        // Admin gets all 3 bulletins for the classroom in one call
+        $this->asToken($this->adminToken)->getJson("/api/v1/classrooms/{$classId}/bulletins?period_id={$periodId}")
+            ->assertStatus(200)
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.0.class_stats.rank', 1)
+            ->assertJsonPath('data.1.class_stats.rank', 2)
+            ->assertJsonPath('data.2.class_stats.rank', 2);
+    }
 }

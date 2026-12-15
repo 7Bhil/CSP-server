@@ -4,22 +4,18 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\EnrollmentResource;
-use App\Http\Resources\PeriodResource;
-use App\Http\Resources\StudentRefResource;
 use App\Http\Resources\StudentResource;
-use App\Http\Resources\SubjectResource;
 use App\Models\AnneeScolaire;
 use App\Models\ConsultationNoteParent;
 use App\Models\Eleve;
 use App\Models\Evaluation;
 use App\Models\Inscription;
-use App\Models\MatiereClasse;
 use App\Models\Note;
 use App\Models\Periode;
 use App\Models\TuteurLegal;
 use App\Models\Utilisateur;
+use App\Services\BulletinCalculationService;
 use App\Services\TuteurLegalService;
-use App\Support\ApiDate;
 use App\Support\ApiException;
 use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -87,7 +83,7 @@ class ParentPortalController extends Controller
         return ApiResponse::success($children);
     }
 
-    public function childGrades(Request $request, int $studentId): JsonResponse
+    public function childGrades(Request $request, int $studentId, BulletinCalculationService $bulletinService): JsonResponse
     {
         /** @var Utilisateur $user */
         $user = $request->user();
@@ -145,82 +141,9 @@ class ParentPortalController extends Controller
             ->where('eleve_id', $eleve->id)
             ->first();
 
-        $matieresClasses = MatiereClasse::query()
-            ->where('classe_id', $enrollment->classe_id)
-            ->with('matiere')
-            ->get()
-            ->filter(fn (MatiereClasse $mc): bool => $mc->matiere !== null)
-            ->sortBy(fn (MatiereClasse $mc): string => mb_strtolower($mc->matiere->nom))
-            ->values();
-
-        // Seules les évaluations CONFIRMÉES sont visibles aux parents
-        $confirmedNotes = Note::query()
-            ->where('inscription_id', $enrollment->id)
-            ->whereHas('evaluation', function ($q) use ($period): void {
-                $q->where('periode_id', $period->id)
-                    ->where('statut', Evaluation::STATUT_CONFIRMEE);
-            })
-            ->with('evaluation')
-            ->get()
-            ->groupBy(fn (Note $n): int => (int) $n->evaluation->matiere_id);
-
-        $subjectsPayload = [];
-        $weightedSum = 0.0;
-        $coeffSum = 0.0;
-
-        foreach ($matieresClasses as $mc) {
-            $notesForSubject = ($confirmedNotes->get($mc->matiere_id) ?? collect())
-                ->sortBy(fn (Note $n) => $n->evaluation->date_evaluation)
-                ->values();
-
-            $numericValues = $notesForSubject
-                ->filter(fn (Note $n): bool => ! $n->est_absent && $n->valeur !== null)
-                ->map(fn (Note $n): float => (float) $n->valeur);
-
-            $average = $numericValues->isNotEmpty()
-                ? round((float) $numericValues->avg(), 2)
-                : null;
-
-            $coeff = (float) $mc->coefficient;
-            if ($average !== null && $coeff > 0) {
-                $weightedSum += $average * $coeff;
-                $coeffSum += $coeff;
-            }
-
-            $gradesItems = $notesForSubject->map(function (Note $n) use ($consultation): array {
-                $eval = $n->evaluation;
-                $isNew = $consultation?->derniere_consultation_le === null
-                    || ($eval->confirme_le !== null && $eval->confirme_le->greaterThan($consultation->derniere_consultation_le));
-
-                return [
-                    'assessment_id' => (int) $eval->id,
-                    'type' => $eval->type,
-                    'title' => $eval->titre,
-                    'date' => ApiDate::toDateString($eval->date_evaluation),
-                    'value' => $n->valeur !== null ? (float) $n->valeur : null,
-                    'is_absent' => (bool) $n->est_absent,
-                    'max' => 20,
-                    'is_new' => $isNew,
-                ];
-            })->all();
-
-            $subjectsPayload[] = [
-                'subject' => (new SubjectResource($mc->matiere))->resolve($request),
-                'coefficient' => $coeff,
-                'average' => $average,
-                'grades' => $gradesItems,
-            ];
-        }
-
-        $overallAverage = $coeffSum > 0 ? round($weightedSum / $coeffSum, 2) : null;
-
-        return ApiResponse::success([
-            'student' => (new StudentRefResource($eleve))->resolve($request),
-            'period' => (new PeriodResource($period))->resolve($request),
-            'subjects' => $subjectsPayload,
-            'overall_average' => $overallAverage,
-            'is_provisional' => $period->statut !== Periode::STATUT_CLOTUREE,
-        ]);
+        return ApiResponse::success(
+            $bulletinService->buildForEnrollment($enrollment, $period, $request, $consultation),
+        );
     }
 
     public function markSeen(Request $request, int $studentId, TuteurLegalService $service): Response

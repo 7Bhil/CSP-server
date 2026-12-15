@@ -79,6 +79,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/classrooms', [ClassroomController::class, 'index']);
         Route::post('/classrooms', [ClassroomController::class, 'store']);
         Route::put('/classrooms/{id}/subjects', [ClassroomController::class, 'setSubjects'])->whereNumber('id');
+        Route::get('/classrooms/{id}/bulletins', [ClassroomController::class, 'bulletins'])->whereNumber('id');
         Route::get('/subjects', [SubjectController::class, 'index']);
         Route::post('/subjects', [SubjectController::class, 'store']);
         Route::get('/teaching-assignments', [TeachingAssignmentController::class, 'index']);

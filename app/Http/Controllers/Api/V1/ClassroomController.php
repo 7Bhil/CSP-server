@@ -9,7 +9,9 @@ use App\Models\Classe;
 use App\Models\Inscription;
 use App\Models\Matiere;
 use App\Models\MatiereClasse;
+use App\Models\Periode;
 use App\Services\AffectationService;
+use App\Services\BulletinCalculationService;
 use App\Support\ApiException;
 use App\Support\ApiMapper;
 use App\Support\ApiResponse;
@@ -106,5 +108,32 @@ class ClassroomController extends Controller
         $classe->load(['niveau', 'matieresClasses.matiere']);
 
         return ApiResponse::success(new ClassroomResource($classe));
+    }
+
+    public function bulletins(Request $request, int $id, BulletinCalculationService $bulletinService): JsonResponse
+    {
+        ApiMapper::requireAdmin($request->user());
+
+        $classe = Classe::query()->with('anneeScolaire')->findOrFail($id);
+
+        $period = $request->filled('period_id')
+            ? Periode::query()->findOrFail((int) $request->query('period_id'))
+            : (Periode::query()
+                ->where('annee_scolaire_id', $classe->annee_scolaire_id)
+                ->where('statut', Periode::STATUT_ACTIVE)
+                ->orderBy('ordre')
+                ->first()
+                ?? Periode::query()
+                    ->where('annee_scolaire_id', $classe->annee_scolaire_id)
+                    ->orderBy('ordre')
+                    ->first());
+
+        if ($period === null) {
+            throw new ApiException('NOT_FOUND', 'Aucune période définie pour cette classe.', 404);
+        }
+
+        return ApiResponse::success(
+            $bulletinService->computeClassBulletins($classe, $period, $request),
+        );
     }
 }
