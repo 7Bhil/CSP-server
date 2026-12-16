@@ -232,7 +232,19 @@ class ApiFoundationTest extends TestCase
     {
         $this->assertSame(['api/*'], config('cors.paths'));
         $this->assertFalse(config('cors.supports_credentials'));
+        $this->assertContains('Retry-After', config('cors.exposed_headers'));
+        $this->assertContains('http://localhost:5173', config('cors.allowed_origins'));
         $this->assertSame('UTC', config('app.timezone'));
+
+        $response = $this->withHeaders(['Origin' => 'http://localhost:5173'])
+            ->get('/api/v1/_test/success');
+
+        $response->assertStatus(200)
+            ->assertHeader('Access-Control-Allow-Origin', 'http://localhost:5173');
+        $this->assertStringContainsString(
+            'Retry-After',
+            (string) $response->headers->get('Access-Control-Expose-Headers'),
+        );
     }
 
     private function registerTestRoutes(): void
